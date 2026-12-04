@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Cada usuário só acessa users/{uid}/jogos quando uid == request.auth.uid.
+// Tudo o que não é liberado explicitamente é negado.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticadoComo(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function jogoValido(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['titulo', 'plataforma', 'status', 'descricao',
+                               'capaUrl', 'precoMinimo', 'ownerId', 'atualizadoEm'])
+        && d.ownerId == uid
+        && d.titulo is string && d.titulo.size() > 0 && d.titulo.size() <= 120
+        && d.plataforma is string && d.plataforma.size() > 0 && d.plataforma.size() <= 60
+        && d.status in ['queroJogar', 'jogando', 'zerado', 'abandonado']
+        && d.descricao is string && d.descricao.size() <= 2000;
+    }
+
+    match /users/{uid}/jogos/{jogoId} {
+      allow read, delete: if autenticadoComo(uid);
+      allow create, update: if autenticadoComo(uid) && jogoValido(uid);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
